@@ -2,6 +2,7 @@ package com.hotrecharge.app.client;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.MissingNode;
 import com.hotrecharge.app.config.HotConfig;
 import com.hotrecharge.app.dto.Contracts.*;
 import com.hotrecharge.app.exception.ApiException;
@@ -61,7 +62,23 @@ public class LiveHotV3Client implements HotV3Client {
     }
     private ApiException safe(int status) { return new ApiException(status==401?401:502,status==401?"PROVIDER_AUTH":"PROVIDER_REJECTED",status==401?"Sign in again to reconnect your HOT account.":"Provider request could not be completed."); }
     private String required(JsonNode n,String name) {
-        if(n==null || !n.hasNonNull(name) || n.get(name).asText().isBlank()) throw schema("required_field_missing",name); return n.get(name).asText();
+        JsonNode value=field(n,name);
+        if(!value.isValueNode() || value.isNull() || value.asText().isBlank()) throw schema("required_field_missing",name); return value.asText();
+    }
+    /** HOT's product docs show both camelCase response keys and PascalCase option keys. */
+    private JsonNode field(JsonNode node,String name) {
+        if(node!=null&&node.isObject()) {
+            var fields=node.fields();
+            while(fields.hasNext()) {
+                var entry=fields.next();
+                if(entry.getKey().equalsIgnoreCase(name)) return entry.getValue();
+            }
+        }
+        return MissingNode.getInstance();
+    }
+    private String text(JsonNode node,String name,String fallback) {
+        JsonNode value=field(node,name);
+        return value.isMissingNode()||value.isNull()?fallback:value.asText(fallback);
     }
     private ApiException schema() { return schema("unexpected_shape","unspecified"); }
     private ApiException schema(String reason,String field) {
@@ -102,30 +119,32 @@ public class LiveHotV3Client implements HotV3Client {
         return required(item,item.has(camel)?camel:pascal);
     }
     public List<Product> products(Credentials c) {
-        JsonNode root=get("/products/0",c);if(root==null||!root.path("products").isArray())throw schema();
+        JsonNode root=get("/products/0",c);JsonNode items=field(root,"products");if(!items.isArray())throw schema("expected_product_array","products");
         List<Product> out=new ArrayList<>();
-        for(JsonNode p:root.path("products")) {
-            JsonNode m=p.path("metaData");String net=m.path("Network").asText("").toLowerCase(Locale.ROOT);
-            String type=m.path("RechargeType").asText("").toLowerCase(Locale.ROOT);
-            String info=m.path("RechargeTypeInformation").asText("").toLowerCase(Locale.ROOT);
-            String name=p.path("name").asText("").toLowerCase(Locale.ROOT);
+        for(JsonNode p:items) {
+            JsonNode m=field(p,"metaData");String net=text(m,"Network","").toLowerCase(Locale.ROOT);
+            String type=text(m,"RechargeType","").toLowerCase(Locale.ROOT);
+            String info=text(m,"RechargeTypeInformation","").toLowerCase(Locale.ROOT);
+            String name=text(p,"name","").toLowerCase(Locale.ROOT);
+            JsonNode requiredOptions=field(p,"requiredOptions");
+            if(!requiredOptions.isArray()) throw schema("expected_required_options_array","requiredOptions");
+            List<String> options=new ArrayList<>();for(JsonNode o:requiredOptions) options.add(required(o,"name"));
             String category=net.equals("zesa")||name.contains("zesa")?"zesa":
-                type.contains("data")||type.contains("bundle")||info.contains("bundle")||p.path("requiredOptions").toString().contains("ProductCode")?"bundle":
+                type.contains("data")||type.contains("bundle")||info.contains("bundle")||options.contains("ProductCode")?"bundle":
                 type.contains("airtime")||info.contains("airtime")||info.isBlank()&&Set.of("econet","netone","telecel").contains(net)?"airtime":
                 "payment";
-            List<String> options=new ArrayList<>();for(JsonNode o:p.path("requiredOptions")) options.add(required(o,"name"));
             String id=required(p,"productId");
             String currency=required(m,"Currency");
             String account=required(p,"accountTypeId");
-            String min=m.path("MinimumRecharge").asText("");String max=m.path("MaxRecharge").asText("");String increment=m.path("RechargeAmountIncrement").asText("");
+            String min=text(m,"MinimumRecharge","");String max=text(m,"MaxRecharge","");String increment=text(m,"RechargeAmountIncrement","");
             if(category.equals("airtime")&&(min.isBlank()||max.isBlank()||increment.isBlank()))
                 throw schema("airtime_limits_missing","metaData.MinimumRecharge/MaxRecharge/RechargeAmountIncrement");
             out.add(new Product(id,category,Set.of("econet","netone","telecel").contains(net)?net:null,required(p,"name"),currency,account,min,max,increment,options,m.has("AccountQuery")));
         } return out;
     }
     public List<Stock> stock(Credentials c,String id) {
-        JsonNode n=get("/query/stock/{id}",c,id);if(n==null||!n.path("stock").isArray())throw schema();
-        List<Stock> out=new ArrayList<>();for(JsonNode s:n.path("stock")) {
+        JsonNode n=get("/query/stock/{id}",c,id);JsonNode items=field(n,"stock");if(!items.isArray())throw schema("expected_stock_array","stock");
+        List<Stock> out=new ArrayList<>();for(JsonNode s:items) {
             String code=required(s,"productCode");String stockProductId=required(s,"productId");
             if(!id.equals(stockProductId))throw schema("stock_product_id_mismatch","productId");
             out.add(new Stock(id+":"+code,id,code,required(s,"name"),required(s,"description"),required(s,"value"),required(s,"currency"),required(s,"walletTypeId"),"",""));
