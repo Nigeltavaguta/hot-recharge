@@ -111,6 +111,7 @@ export interface PurchaseQuote {
   availableBalance: string;
   target: string;
   demonstration: boolean;
+  canPurchase: boolean;
 }
 
 export interface RegistrationResult {

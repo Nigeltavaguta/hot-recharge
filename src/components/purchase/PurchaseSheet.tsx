@@ -84,9 +84,9 @@ export function PurchaseSheet() {
                     totalLabel="You pay"
                     total={vm.summary.total}
                     currency={vm.currency}
-                    buttonLabel={vm.quoting ? 'Getting quote…' : `Pay ${formatMoney(vm.summary.total, vm.currency)}`}
+                    buttonLabel={vm.quoting ? 'Getting quote…' : vm.quote && !vm.canPurchase ? 'Purchases unavailable' : `Pay ${formatMoney(vm.summary.total, vm.currency)}`}
                     loading={vm.processing || vm.quoting}
-                    disabled={vm.insufficient || !vm.quote}
+                    disabled={vm.insufficient || !vm.quote || !vm.canPurchase}
                     onPress={pay}
                   />
                 }>
@@ -118,6 +118,22 @@ export function PurchaseSheet() {
                   <Notice tone="warning" text="Your balance is too low for this purchase. Top up or lower the amount." />
                 )}
                 {vm.error && <Notice tone="danger" text={vm.error} />}
+                {vm.quote && !vm.canPurchase && (
+                  <Notice tone="warning" text="Real purchases are switched off on this server. This quote is for review only; no transaction will be submitted." />
+                )}
+                {vm.recoveryNotFound && (
+                  <View style={{ gap: space.sm }}>
+                    {!vm.confirmRecoveryClear ? (
+                      <Button label="I checked with the HOT account holder" variant="outline" onPress={vm.beginRecoveryClear} />
+                    ) : (
+                      <>
+                        <Notice tone="danger" text="Only clear this attempt if the HOT account holder checked transaction activity or contacted HOT and confirmed there was no debit or recharge. If a transaction appears, cancel and do not retry." />
+                        <Button label="Confirmed no transaction — clear saved attempt" variant="outline" loading={vm.resolvingRecovery} onPress={vm.clearMissingRecoveryAfterVerification} />
+                        <Button label="Cancel" variant="ghost" disabled={vm.resolvingRecovery} onPress={vm.cancelRecoveryClear} />
+                      </>
+                    )}
+                  </View>
+                )}
                 {vm.quote?.demonstration && (
                   <Notice tone="warning" text="DEMONSTRATION purchase. No real HOT transaction will be made." />
                 )}

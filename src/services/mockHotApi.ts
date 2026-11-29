@@ -138,6 +138,7 @@ function describe(order: Order): Pick<Transaction, 'type' | 'title' | 'recipient
 export const mockHotApi: HotApi = {
   async restoreSession() { return null; },
   async logout() {},
+  async resolveMissingPurchaseIntent() { throw new ApiError('No saved live purchase attempt exists in demonstration mode.'); },
   async getProducts() {
     return [
       ...(['econet', 'netone', 'telecel'] as const).map(network => ({ id: `mock-airtime-${network}`, category: 'airtime' as const, network, name: `DEMO ${network} airtime`, currency: 'USD', stockAccountId: 'usd', minAmount: '0.10', maxAmount: '100.00', increment: '0.01', requiredOptions: [], customerLookupSupported: false })),
@@ -159,7 +160,7 @@ export const mockHotApi: HotApi = {
   async quote(order) {
     const summary = summarizeOrder(order);
     const account = accounts.find(a => a.id === (order.kind === 'zesa' ? 'usd-zesa' : 'usd'))!;
-    return { id: `mock-${Date.now()}`, expiresAt: new Date(Date.now() + 120000).toISOString(), category: order.kind, title: summary.title, rows: summary.rows, amount: summary.amount.toFixed(2), fee: summary.fee.toFixed(2), total: summary.total.toFixed(2), currency: 'USD', stockAccountId: account.id, stockAccountName: account.name, availableBalance: account.balance.toFixed(2), target: describe(order).recipient, demonstration: true };
+    return { id: `mock-${Date.now()}`, expiresAt: new Date(Date.now() + 120000).toISOString(), category: order.kind, title: summary.title, rows: summary.rows, amount: summary.amount.toFixed(2), fee: summary.fee.toFixed(2), total: summary.total.toFixed(2), currency: 'USD', stockAccountId: account.id, stockAccountName: account.name, availableBalance: account.balance.toFixed(2), target: describe(order).recipient, demonstration: true, canPurchase: true };
   },
   async login(input): Promise<User> {
     await delay(700);

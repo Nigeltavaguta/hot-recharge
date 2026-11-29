@@ -19,7 +19,7 @@ public final class Contracts {
     public record Stock(String id,String productId,String productCode,String name,String description,String price,String currency,String stockAccountId,String allowance,String validity) {}
     public record QuoteInput(@NotBlank String productId,@NotBlank @Size(max=100) String target,String amount,String productCode,Map<String,String> options) {}
     public record Quote(String id,Instant expiresAt,String category,String title,List<Map<String,String>> rows,
-                        String amount,String fee,String total,String currency,String stockAccountId,String stockAccountName,String availableBalance,String target,boolean demonstration) {}
+                        String amount,String fee,String total,String currency,String stockAccountId,String stockAccountName,String availableBalance,String target,boolean demonstration,boolean canPurchase) {}
     public record Buy(@NotBlank String quoteId) {}
     public record MeterInput(@NotBlank String productId,@Pattern(regexp="[0-9]{11}") @NotBlank String meter) {}
     public record Page<T>(List<T> items,String nextCursor) {}

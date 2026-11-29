@@ -133,12 +133,40 @@ export const liveHotApi: HotApi = {
     if (!result.verified) throw new ApiError('Meter could not be verified.');
     return result.customer;
   },
+  async resolveMissingPurchaseIntent() {
+    if (!session) throw new ApiError('Sign in to continue.', 'UNAUTHENTICATED', 401);
+    const storageKey = recoveryKey(session.user.accountId);
+    const raw = await deviceStorage.get(storageKey);
+    if (!raw) return;
+    const pending = JSON.parse(raw) as Pending;
+    if (pending.owner !== session.user.accountId) throw new ApiError('Saved recovery data belongs to a different account.', 'RECOVERY_OWNER_MISMATCH');
+    try {
+      await authenticated<unknown>(`/purchase-intents/${encodeURIComponent(pending.key)}`);
+    } catch (error) {
+      if (!(error instanceof ApiError && error.status === 404)) throw error;
+      // Delete only the exact key we just checked; never clear a newer attempt.
+      if (await deviceStorage.get(storageKey) === raw) await deviceStorage.remove(storageKey);
+      return;
+    }
+    throw new ApiError('The backend found this purchase attempt, so it cannot be cleared.', 'RECOVERY_EXISTS', 409);
+  },
   async quote(order) {
     if (!session) throw new ApiError('Sign in to continue.');
     const pending = await deviceStorage.get(recoveryKey(session.user.accountId));
     if (pending) {
       const saved = JSON.parse(pending) as Pending;
-      const result = await authenticated<{ transaction: WireTransaction }>(`/purchase-intents/${encodeURIComponent(saved.key)}`);
+      let result: { transaction: WireTransaction };
+      try {
+        result = await authenticated<{ transaction: WireTransaction }>(`/purchase-intents/${encodeURIComponent(saved.key)}`);
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) {
+          throw new ApiError(
+            'A previous purchase attempt is saved on this phone, but this backend cannot find its status. Check HOT account activity or contact support before trying another purchase.',
+            'RECOVERY_NOT_FOUND', 404, error.correlationId,
+          );
+        }
+        throw error;
+      }
       const tx = transactionFromWire(result.transaction);
       if (tx.status === 'pending') throw new ApiError('An earlier purchase is unresolved. Check its status in Activity before buying again.');
       await deviceStorage.remove(recoveryKey(session.user.accountId));
@@ -171,8 +199,9 @@ export const liveHotApi: HotApi = {
       const tx = transactionFromWire(await authenticated<WireTransaction>(path, { method: 'POST', body: { quoteId: quote.id }, key }));
       await clearIfTerminal(tx); return tx;
     } catch (error) {
-      // Known local/server preflight failures did not submit. Ambiguous transport/5xx retains the key.
-      if (error instanceof ApiError && ([400, 401, 403, 422].includes(error.status) || error.code === 'QUOTE_EXPIRED')) await deviceStorage.remove(storageKey);
+      // These errors happen before an intent is created or dispatch begins. Ambiguous failures retain the key.
+      if (error instanceof ApiError && ([400, 401, 403, 422].includes(error.status) ||
+        error.code === 'QUOTE_EXPIRED' || error.code === 'LIVE_PURCHASES_DISABLED')) await deviceStorage.remove(storageKey);
       throw error;
     }
     } finally { purchasing = false; }
