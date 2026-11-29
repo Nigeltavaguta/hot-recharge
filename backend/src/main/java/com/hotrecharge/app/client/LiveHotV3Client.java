@@ -106,15 +106,29 @@ public class LiveHotV3Client implements HotV3Client {
         List<Product> out=new ArrayList<>();
         for(JsonNode p:root.path("products")) {
             JsonNode m=p.path("metaData");String net=m.path("Network").asText("").toLowerCase(Locale.ROOT);
-            String category=net.equals("zesa")?"zesa":m.path("RechargeType").asText().equals("Data")?"bundle":m.path("RechargeTypeInformation").asText().equals("Airtime")?"airtime":"payment";
+            String type=m.path("RechargeType").asText("").toLowerCase(Locale.ROOT);
+            String info=m.path("RechargeTypeInformation").asText("").toLowerCase(Locale.ROOT);
+            String name=p.path("name").asText("").toLowerCase(Locale.ROOT);
+            String category=net.equals("zesa")||name.contains("zesa")?"zesa":
+                type.contains("data")||type.contains("bundle")||info.contains("bundle")||p.path("requiredOptions").toString().contains("ProductCode")?"bundle":
+                type.contains("airtime")||info.contains("airtime")||info.isBlank()&&Set.of("econet","netone","telecel").contains(net)?"airtime":
+                "payment";
             List<String> options=new ArrayList<>();for(JsonNode o:p.path("requiredOptions")) options.add(required(o,"name"));
-            out.add(new Product(required(p,"productId"),category,Set.of("econet","netone","telecel").contains(net)?net:null,required(p,"name"),required(m,"Currency"),required(p,"accountTypeId"),m.path("MinimumRecharge").asText(""),m.path("MaxRecharge").asText(""),m.path("RechargeAmountIncrement").asText(""),options,m.has("AccountQuery")));
+            String id=required(p,"productId");
+            String currency=required(m,"Currency");
+            String account=required(p,"accountTypeId");
+            String min=m.path("MinimumRecharge").asText("");String max=m.path("MaxRecharge").asText("");String increment=m.path("RechargeAmountIncrement").asText("");
+            if(category.equals("airtime")&&(min.isBlank()||max.isBlank()||increment.isBlank()))
+                throw schema("airtime_limits_missing","metaData.MinimumRecharge/MaxRecharge/RechargeAmountIncrement");
+            out.add(new Product(id,category,Set.of("econet","netone","telecel").contains(net)?net:null,required(p,"name"),currency,account,min,max,increment,options,m.has("AccountQuery")));
         } return out;
     }
     public List<Stock> stock(Credentials c,String id) {
         JsonNode n=get("/query/stock/{id}",c,id);if(n==null||!n.path("stock").isArray())throw schema();
         List<Stock> out=new ArrayList<>();for(JsonNode s:n.path("stock")) {
-            String code=required(s,"productCode");out.add(new Stock(id+":"+code,id,code,required(s,"name"),required(s,"description"),required(s,"value"),required(s,"currency"),required(s,"walletTypeId"),"",""));
+            String code=required(s,"productCode");String stockProductId=required(s,"productId");
+            if(!id.equals(stockProductId))throw schema("stock_product_id_mismatch","productId");
+            out.add(new Stock(id+":"+code,id,code,required(s,"name"),required(s,"description"),required(s,"value"),required(s,"currency"),required(s,"walletTypeId"),"",""));
         }return out;
     }
     public Map<String,String> customer(Credentials c,String id,String target) {
