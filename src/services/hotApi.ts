@@ -38,6 +38,8 @@ export interface HotApi {
   getBundles(network: Network): Promise<Bundle[]>;
   verifyMeter(meter: string, productId?: string): Promise<MeterCustomer>;
   purchase(order: Order, quote?: PurchaseQuote): Promise<Transaction>;
+  /** Clear an orphaned local recovery key only after the account holder verifies no HOT charge occurred. */
+  resolveMissingPurchaseIntent(): Promise<void>;
 }
 
 /** An error whose message is safe and clear enough to show to the user. */

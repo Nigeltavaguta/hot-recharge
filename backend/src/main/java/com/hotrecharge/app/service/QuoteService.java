@@ -47,7 +47,8 @@ public class QuoteService {
         if(Contracts.money(balance.balance()).compareTo(total)<0)throw ApiException.invalid("Insufficient stock balance.");
         String id=UUID.randomUUID().toString();Instant expiry=Instant.now().plusSeconds(120);
         boolean demonstration=config.mode.equals("stub");
-        Quote dto=new Quote(id,expiry,p.category(),p.name(),List.of(Map.of("label","For","value",target)),amount.toPlainString(),fee.toPlainString(),total.toPlainString(),p.currency(),p.stockAccountId(),balance.name(),balance.balance(),target,demonstration);
+        boolean canPurchase=demonstration||config.transactionsEnabled;
+        Quote dto=new Quote(id,expiry,p.category(),p.name(),List.of(Map.of("label","For","value",target)),amount.toPlainString(),fee.toPlainString(),total.toPlainString(),p.currency(),p.stockAccountId(),balance.name(),balance.balance(),target,demonstration,canPurchase);
         QuoteRecord record=new QuoteRecord();record.id=id;record.owner=s.owner;record.expiresAt=expiry;record.payload=json.write(new Snapshot(p,target,amount.toPlainString(),fee.toPlainString(),total.toPlainString(),Map.copyOf(options),dto));quotes.saveAndFlush(record);
         LOG.atInfo().addKeyValue("event","quote_created").addKeyValue("category",p.category())
             .addKeyValue("currency",p.currency()).addKeyValue("demonstration",demonstration).log("Purchase quote created");
