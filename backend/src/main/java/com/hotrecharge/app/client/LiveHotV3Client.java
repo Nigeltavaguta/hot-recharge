@@ -51,7 +51,8 @@ public class LiveHotV3Client implements HotV3Client {
             // Claims are read only from the token received over authenticated provider TLS, never device input.
             JsonNode claims=mapper.readTree(Base64.getUrlDecoder().decode(token.split("\\.")[1]));
             String account=required(claims,"AccountId");
-            return new Credentials(token,required(n,"refreshToken"),new User(account,"","",code,claims.path("email").asText("")));
+            boolean email=code.contains("@");
+            return new Credentials(token,required(n,"refreshToken"),new User(account,"","",email?"":code,claims.path("email").asText(email?code:"")));
         } catch(ApiException e) { throw e; } catch(Exception e) { throw schema(); }
     }
     public Credentials refresh(Credentials c) {
@@ -86,20 +87,29 @@ public class LiveHotV3Client implements HotV3Client {
         }return out;
     }
     public Map<String,String> customer(Credentials c,String id,String target) {
-        get("/query/customer/{id}/{target}",c,id,target);
-        throw schema(); // Product-specific Details keys have not been verified; do not fabricate names.
+        JsonNode n=get("/query/customer/{id}/{target}",c,id,target);
+        JsonNode details=n==null?null:n.has("details")?n.get("details"):n.get("Details");
+        if(details==null||!details.isObject())throw schema();
+        Map<String,String> out=new LinkedHashMap<>();details.fields().forEachRemaining(e->out.put(e.getKey(),e.getValue().asText("")));
+        if(out.isEmpty())throw ApiException.invalid("Meter not found. Check the number.");
+        return out;
     }
     public Result recharge(Credentials c,Recharge r) {
-        // Defense in depth: config also rejects live purchase enablement until provider contract review.
-        if(!purchaseEnabled)throw new ApiException(503,"LIVE_PURCHASES_DISABLED","Real purchases are disabled pending provider verification.");
+        if(!purchaseEnabled)throw new ApiException(503,"LIVE_PURCHASES_DISABLED","Real purchases are switched off on this server.");
         var options=r.options().entrySet().stream().map(e->new HotV3Dtos.RechargeOption(e.getKey(),"string",e.getValue())).toList();
         JsonNode n=post("/products/recharge",new HotV3Dtos.RechargeRequest(r.agentReference(),Integer.parseInt(r.productId()),r.target(),new java.math.BigDecimal(r.amount()),options),c);
-        try {return new ProviderResultAdapter().fromRecharge(mapper.treeToValue(n,HotV3Dtos.RechargeResponse.class));}
+        try {return new ProviderResultAdapter().fromRecharge(n);}
         catch(Exception e){return new Result(PurchaseState.UNKNOWN,null,null,null,null,"Unrecognized provider result; verify original reference.");}
     }
     public Result lookup(Credentials c,String reference) {
-        get("/query/transaction/{reference}",c,reference);
-        return new Result(PurchaseState.UNKNOWN,null,null,null,null,"Provider lookup received; rawData final-state mapping is not yet verified.");
+        return new ProviderResultAdapter().fromLookup(get("/query/transaction/{reference}",c,reference),mapper);
+    }
+    @Override public String pin(Credentials c,String rechargeId) {
+        try {
+            String body=http.post().uri("/pin/{id}",rechargeId).header("Authorization","Bearer "+c.token()).accept(org.springframework.http.MediaType.ALL).retrieve().body(String.class);
+            return body==null?null:body.trim().replaceAll("^\"|\"$","");
+        } catch(RestClientResponseException e) { throw safe(e.getStatusCode().value()); }
+        catch(RestClientException e) { throw new ApiException(503,"PROVIDER_UNAVAILABLE","Provider PIN unavailable."); }
     }
     /** Exact documented request shape for later approved dispatch. No automatic retries. */
     public Map<String,Object> rechargePayload(Recharge r) {

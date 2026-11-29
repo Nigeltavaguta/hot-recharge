@@ -17,7 +17,15 @@ Source packages live in `src/main/java/com/hotrecharge/app/`: `controller`, `ser
 
 `HOT_CLIENT_MODE=stub` is the default. It uses simulated accounts, balances, purchases, tokens and PINs without contacting HOT. Sign in with a valid Zimbabwe mobile number and password `demo-password`. Responses identify demonstration data.
 
-`HOT_CLIENT_MODE=live` selects the official HTTPS client. Real provider schemas and account behavior still require verification. `HOT_TRANSACTIONS_ENABLED=false` remains the default; this release also rejects enabling live purchases until the outstanding mappings and safety gates are reviewed. Live mode never falls back to simulation.
+`HOT_CLIENT_MODE=live` selects the official HTTPS client. Live mode never falls back to simulation. Sign in with a real HOT Recharge account (registered mobile number and password).
+
+`HOT_TRANSACTIONS_ENABLED` is the single switch for real purchases (default `false`). With it set to `true` in live mode, quotes and purchases go to HOT and spend real stock-account balance:
+
+- `successful: true` is confirmed success; `successful: false` is a decline, shown with HOT's own message.
+- ZESA tokens and units are read from `rechargeData` by key name, then by the 20-digit token pattern. HOT does not document these keys, so any unrecognised `rechargeData` entries are copied into the receipt message. Confirm the real keys after the first live ZESA purchase and tighten `ProviderResultAdapter`.
+- Voucher PINs are fetched from `POST /pin/{rechargeId}` after a confirmed payment purchase.
+- Uncertain outcomes (timeouts, unreadable replies) stay `unknown` and are re-checked through `GET /query/transaction/{reference}`; they are never resubmitted.
+- HOT accounts with two-factor sign-in are not supported yet: the OTP step is not documented.
 
 ## Local setup
 
@@ -88,4 +96,4 @@ The implementation was verified with 21 passing backend tests against isolated P
 
 The frontend defaults to its local mock service. To use this backend, set `EXPO_PUBLIC_API_MODE=live` and `EXPO_PUBLIC_API_BASE_URL` to the backend's trusted HTTPS origin, without `/api`. The backend can still use its stub provider; demonstration responses remain labelled.
 
-Railway preparation is included in `Dockerfile`, `.dockerignore` and `railway.json`. Configure the service root as `/backend`, supply private PostgreSQL credentials and the encryption key, and retain the disabled live-purchase gate. The production profile enables structured JSON logging. No hosting deployment has been performed.
+Railway preparation is included in `Dockerfile`, `.dockerignore` and `railway.json`. Configure the service root as `/backend`, supply private PostgreSQL credentials and the encryption key, and set `HOT_CLIENT_MODE` and `HOT_TRANSACTIONS_ENABLED` for the environment. The production profile enables structured JSON logging. No hosting deployment has been performed.

@@ -28,7 +28,7 @@ public class PurchaseService {
     private record Claim(PurchaseIntent intent,boolean dispatch) {}
     public Transaction purchase(AppSession s,String category,String key,String quoteId) {
         if(!key.matches("[A-Za-z0-9_-]{16,100}"))throw ApiException.invalid("A valid idempotency key is required.");
-        if(!config.mode.equals("stub"))throw new ApiException(503,"LIVE_PURCHASES_DISABLED","Real financial purchases are disabled.");
+        if(config.mode.equals("live")&&!config.transactionsEnabled)throw new ApiException(503,"LIVE_PURCHASES_DISABLED","Real purchases are switched off on this server.");
         Claim claim;
         try {
             claim=tx.execute(status->{
@@ -59,13 +59,23 @@ public class PurchaseService {
         if(!dispatch)return detail(s,i.id);
         var snap=json.read(i.payload,QuoteService.Snapshot.class);
         try {
-            var result=provider.recharge(auth.credentials(s),new HotV3Client.Recharge(i.reference,snap.product().id(),snap.target(),snap.amount(),snap.options()));
-            apply(i.id,result);
+            var credentials=auth.credentials(s);
+            var result=provider.recharge(credentials,new HotV3Client.Recharge(i.reference,snap.product().id(),snap.target(),snap.amount(),snap.options()));
+            apply(i.id,withPin(credentials,snap.product().category(),result));
         } catch(Exception e) {
             // No exception after dispatch proves non-execution. Preserve original reference and never retry submission.
             apply(i.id,new HotV3Client.Result(PurchaseState.UNKNOWN,null,null,null,null,"Outcome uncertain. Check status; do not purchase again."));
         }
         return detail(s,i.id);
+    }
+    private HotV3Client.Result withPin(HotV3Client.Credentials c,String category,HotV3Client.Result r) {
+        if(r.state()!=PurchaseState.CONFIRMED_SUCCESS||r.pin()!=null||!category.equals("payment")||r.providerId()==null)return r;
+        try {
+            String pin=provider.pin(c,r.providerId());
+            return pin==null||pin.isBlank()?r:new HotV3Client.Result(r.state(),r.providerId(),r.token(),pin.trim(),r.units(),r.message());
+        } catch(Exception e) {
+            return new HotV3Client.Result(r.state(),r.providerId(),r.token(),null,r.units(),"Paid. The PIN could not be fetched yet; contact HOT with reference "+r.providerId()+".");
+        }
     }
     private PurchaseIntent replay(PurchaseIntent i,String quoteId,String category) {
         if(!i.quoteId.equals(quoteId)||!json.read(i.payload,QuoteService.Snapshot.class).product().category().equals(category))

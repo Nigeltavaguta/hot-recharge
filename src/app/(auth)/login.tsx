@@ -7,15 +7,12 @@ import { Button } from '@/components/Button';
 import { Notice } from '@/components/Card';
 import { TextField } from '@/components/TextField';
 import { apiMode } from '@/config/api';
-import { useStore } from '@/state/createStore';
-import { sessionStore } from '@/state/sessionStore';
 import { space } from '@/theme/colors';
 import { fonts } from '@/theme/fonts';
 import { useLoginViewModel } from '@/viewmodels/useLoginViewModel';
 
 export default function LoginScreen() {
   const vm = useLoginViewModel();
-  const restoreError = useStore(sessionStore, (s) => s.restoreError);
 
   return (
     <AuthScaffold heroFraction={0.46} heroMin={300} heroMax={440}>
@@ -27,15 +24,16 @@ export default function LoginScreen() {
           </View>
 
           {vm.errors.form && <Notice tone="danger" text={vm.errors.form} />}
-          {restoreError && <Notice tone="warning" text={restoreError} />}
 
           <TextField
             filled
-            label="Mobile number"
-            icon="airtime"
-            placeholder="0772 345 678"
-            keyboardType="phone-pad"
-            autoComplete="tel"
+            label="Mobile number or email"
+            icon="profile"
+            placeholder="0772 345 678 or email"
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="username"
             returnKeyType="next"
             value={vm.mobile}
             onChangeText={vm.setMobile}

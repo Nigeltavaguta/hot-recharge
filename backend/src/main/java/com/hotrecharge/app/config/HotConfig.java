@@ -22,7 +22,5 @@ public class HotConfig {
             throw new IllegalStateException("HOT base URL must use HTTPS and an explicitly approved host");
         if (connectTimeout < 100 || readTimeout < 100 || readTimeout > 60000) throw new IllegalStateException("Invalid timeout");
         if (encryptionKey.isBlank()) throw new IllegalStateException("APP_CREDENTIAL_ENCRYPTION_KEY (base64 32 bytes) is required");
-        // Deliberately fail closed until unverified provider status/fee/artifact mappings are approved.
-        if (mode.equals("live") && transactionsEnabled) throw new IllegalStateException("Live purchases require verified provider contract; not enabled in this release");
     }
 }

@@ -71,10 +71,19 @@ export const liveHotApi: HotApi = {
   },
   async restoreSession(): Promise<User | null> {
     if (!(await deviceStorage.get('hot-refresh'))) return null;
-    await refresh();
-    if (!session) return null;
-    const account = await authenticated<{ user: User; demonstration: boolean }>('/account');
-    return { ...account.user, demonstration: account.demonstration };
+    try {
+      await refresh();
+      if (!session) return null;
+      const account = await authenticated<{ user: User; demonstration: boolean }>('/account');
+      return { ...account.user, demonstration: account.demonstration };
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        session = null;
+        await deviceStorage.remove('hot-refresh');
+        return null;
+      }
+      throw error;
+    }
   },
   async logout() {
     const token = session?.accessToken;

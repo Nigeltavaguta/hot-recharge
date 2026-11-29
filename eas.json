@@ -9,15 +9,15 @@
     "competition": {
       "distribution": "internal",
       "android": { "buildType": "apk" },
-      "env": { "EXPO_PUBLIC_API_MODE": "mock" }
+      "env": { "EXPO_PUBLIC_API_MODE": "live", "EXPO_PUBLIC_API_BASE_URL": "https://hot-recharge-production.up.railway.app" }
     },
     "backend-demo": {
       "extends": "competition",
-      "env": { "EXPO_PUBLIC_API_MODE": "live" }
+      "env": { "EXPO_PUBLIC_API_MODE": "live", "EXPO_PUBLIC_API_BASE_URL": "https://hot-recharge-production.up.railway.app" }
     },
     "production": {
       "android": { "buildType": "app-bundle" },
-      "env": { "EXPO_PUBLIC_API_MODE": "live" }
+      "env": { "EXPO_PUBLIC_API_MODE": "live", "EXPO_PUBLIC_API_BASE_URL": "https://hot-recharge-production.up.railway.app" }
     }
   }
 }

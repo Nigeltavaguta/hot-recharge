@@ -16,4 +16,5 @@ public interface HotV3Client {
     Map<String,String> customer(Credentials credentials,String productId,String target);
     Result recharge(Credentials credentials,Recharge request);
     Result lookup(Credentials credentials,String reference);
+    default String pin(Credentials credentials,String rechargeId) { return null; }
 }
