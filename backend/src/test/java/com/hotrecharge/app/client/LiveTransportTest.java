@@ -33,6 +33,63 @@ class LiveTransportTest {
             .andRespond(withSuccess("{\"token\":\"next\",\"refreshToken\":\"next-refresh\"}",MediaType.APPLICATION_JSON));
         assertEquals("next",client.refresh(credentials).token());server.verify();
     }
+    @Test void rejectedRefreshIsAnAuthenticationFailureRatherThanBadGateway() {
+        server.expect(requestTo("https://ssl.hot.co.zw/api/v3/identity/refresh"))
+            .andRespond(withBadRequest().body("private provider response"));
+        var error=assertThrows(com.hotrecharge.app.exception.ApiException.class,()->client.refresh(credentials));
+        assertEquals(401,error.status);assertEquals("PROVIDER_AUTH",error.code);server.verify();
+    }
+    @Test void emailLoginDoesNotInventAMobileNumber() {
+        String token="header."+Base64.getUrlEncoder().withoutPadding().encodeToString("{\"AccountId\":\"123\"}".getBytes(StandardCharsets.UTF_8))+".signature";
+        server.expect(requestTo("https://ssl.hot.co.zw/api/v3/identity/login"))
+            .andExpect(content().json("{\"AccessCode\":\"member@example.invalid\",\"Password\":\"p\"}"))
+            .andRespond(withSuccess("{\"token\":\""+token+"\",\"refreshToken\":\"r\"}",MediaType.APPLICATION_JSON));
+        var user=client.login("member@example.invalid","p").user();
+        assertEquals("",user.mobile());assertEquals("member@example.invalid",user.email());server.verify();
+    }
+    @Test void documentedPascalCaseBalancesAreMappedWithoutLosingPrecision() {
+        server.expect(requestTo("https://ssl.hot.co.zw/api/v3/account/balance/0"))
+            .andExpect(header("Authorization","Bearer provider-secret"))
+            .andRespond(withSuccess("[{\"AccountTypeId\":3,\"Name\":\"USD\",\"Balance\":12.34}]",MediaType.APPLICATION_JSON));
+        var balance=client.balances(credentials).getFirst();
+        assertEquals("12.34",balance.balance());assertEquals("USD",balance.currency());server.verify();
+    }
+    @Test void invalidLoginReturnsSafeCredentialError() {
+        server.expect(requestTo("https://ssl.hot.co.zw/api/v3/identity/login"))
+            .andRespond(withBadRequest().body("provider private error"));
+        var error=assertThrows(com.hotrecharge.app.exception.ApiException.class,()->client.login("member@example.invalid","bad"));
+        assertEquals(401,error.status);assertFalse(error.getMessage().contains("private"));server.verify();
+    }
+    @Test void balanceRequestUsesExplicitDefaultAndSwaggerEnvelopeForAllFourAccounts() {
+        server.expect(requestTo("https://ssl.hot.co.zw/api/v3/account/balance/0"))
+            .andExpect(method(HttpMethod.GET)).andExpect(header("Authorization","Bearer provider-secret"))
+            .andRespond(withSuccess("""
+                {"balances":[
+                  {"accountTypeId":1,"name":"ZWG","balance":0},
+                  {"accountTypeId":2,"name":"ZWG Non-VAT","balance":1.25},
+                  {"accountTypeId":3,"name":"USD","balance":12.34},
+                  {"accountTypeId":4,"name":"USD Non-VAT","balance":0.50}
+                ]}
+                """,MediaType.APPLICATION_JSON));
+        var balances=client.balances(credentials);
+        assertEquals(4,balances.size());assertEquals("0",balances.getFirst().balance());
+        assertEquals("ZWG",balances.get(1).currency());assertEquals("USD",balances.get(2).currency());
+        assertEquals("12.34",balances.get(2).balance());server.verify();
+    }
+    @Test void providerFailureLogsStatusAndTemplateWithoutResponseBodyOrPathArguments() {
+        var logger=(ch.qos.logback.classic.Logger)org.slf4j.LoggerFactory.getLogger(LiveHotV3Client.class);
+        var logs=new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
+        logs.start();logger.addAppender(logs);
+        try {
+            server.expect(requestTo("https://ssl.hot.co.zw/api/v3/query/transaction/private-reference"))
+                .andRespond(withBadRequest().body("private-provider-body"));
+            assertThrows(RuntimeException.class,()->client.lookup(credentials,"private-reference"));
+            var event=logs.list.getLast();String fields=event.getKeyValuePairs().toString();
+            assertTrue(fields.contains("/query/transaction/{reference}"));assertTrue(fields.contains("400"));
+            assertFalse(fields.contains("private-"));assertFalse(fields.contains("provider-secret"));
+            assertNull(event.getThrowableProxy());server.verify();
+        } finally {logger.detachAppender(logs);logs.stop();}
+    }
     @Test void catalogueStockBalancesAndLookupUseBearerHeaderAndDocumentedRoutes() {
         server.expect(requestTo("https://ssl.hot.co.zw/api/v3/products/0")).andExpect(header("Authorization","Bearer provider-secret"))
             .andRespond(withSuccess("{\"products\":[]}",MediaType.APPLICATION_JSON));

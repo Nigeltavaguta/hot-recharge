@@ -20,20 +20,20 @@ export default function LoginScreen() {
             <AppText style={styles.title} accessibilityRole="header">
               Welcome back
             </AppText>
-            <AppText tone="muted">Sign in to buy airtime, bundles and ZESA tokens.</AppText>
+            <AppText tone="muted">{apiMode === 'live' ? 'Sign in with your existing HOT Recharge account.' : 'Sign in to buy airtime, bundles and ZESA tokens.'}</AppText>
           </View>
 
           {vm.errors.form && <Notice tone="danger" text={vm.errors.form} />}
 
           <TextField
             filled
-            label="Mobile number or email"
-            icon="profile"
-            placeholder="0772 345 678 or email"
-            keyboardType="email-address"
+            label={apiMode === 'live' ? 'Email address or mobile number' : 'Mobile number'}
+            icon="airtime"
+            placeholder={apiMode === 'live' ? 'Email or mobile number' : '0772 345 678'}
+            keyboardType={apiMode === 'live' ? 'default' : 'phone-pad'}
+            autoComplete={apiMode === 'live' ? 'username' : 'tel'}
             autoCapitalize="none"
             autoCorrect={false}
-            autoComplete="username"
             returnKeyType="next"
             value={vm.mobile}
             onChangeText={vm.setMobile}
