@@ -106,7 +106,7 @@ class LiveTransportTest {
         server.expect(requestTo("https://ssl.hot.co.zw/api/v3/products/0")).andRespond(withSuccess("""
             {"products":[
               {"productId":101,"name":"Econet USD Airtime","accountTypeId":3,"requiredOptions":[],"metaData":{"MinimumRecharge":"0.10","MaxRecharge":"300","RechargeAmountIncrement":"0.01","Currency":"USD","Network":"Econet","RechargeType":"Pinless","RechargeTypeInformation":"Airtime"}},
-              {"productId":111,"name":"Econet USD Data&Bundles","accountTypeId":3,"requiredOptions":[{"name":"ProductCode","parameterType":"string"}],"metaData":{"Currency":"USD","Network":"Econet","RechargeType":"Pinless","RechargeTypeInformation":"Airtime"}}
+              {"productId":111,"name":"Econet USD Data&Bundles","accountTypeId":3,"RequiredOptions":[{"Name":"ProductCode","ParameterTypeId":"string"}],"metaData":{"Currency":"USD","Network":"Econet","RechargeType":"Pinless","RechargeTypeInformation":"Airtime"}}
             ]}
             """,MediaType.APPLICATION_JSON));
         var products=client.products(credentials);
