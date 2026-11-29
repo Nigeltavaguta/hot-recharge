@@ -102,6 +102,18 @@ class LiveTransportTest {
         assertTrue(client.products(credentials).isEmpty());assertEquals("D1",client.stock(credentials,"16").getFirst().productCode());
         assertEquals("4",client.balances(credentials).getFirst().id());assertEquals(PurchaseState.UNKNOWN,client.lookup(credentials,"original-ref").state());server.verify();
     }
+    @Test void documentedEconetAirtimeAndBundleMetadataMapToDistinctCategories() {
+        server.expect(requestTo("https://ssl.hot.co.zw/api/v3/products/0")).andRespond(withSuccess("""
+            {"products":[
+              {"productId":101,"name":"Econet USD Airtime","accountTypeId":3,"requiredOptions":[],"metaData":{"MinimumRecharge":"0.10","MaxRecharge":"300","RechargeAmountIncrement":"0.01","Currency":"USD","Network":"Econet","RechargeType":"Pinless","RechargeTypeInformation":"Airtime"}},
+              {"productId":111,"name":"Econet USD Data&Bundles","accountTypeId":3,"requiredOptions":[{"name":"ProductCode","parameterType":"string"}],"metaData":{"Currency":"USD","Network":"Econet","RechargeType":"Pinless","RechargeTypeInformation":"Airtime"}}
+            ]}
+            """,MediaType.APPLICATION_JSON));
+        var products=client.products(credentials);
+        assertEquals("airtime",products.get(0).category());assertEquals("econet",products.get(0).network());
+        assertEquals("bundle",products.get(1).category());assertEquals("ProductCode",products.get(1).requiredOptions().getFirst());
+        assertEquals("",products.get(1).minAmount());server.verify();
+    }
     @Test void invalidBusinessSchemaAndProviderErrorsCannotBecomeSuccess() {
         server.expect(requestTo("https://ssl.hot.co.zw/api/v3/account/balance/0"))
             .andRespond(withSuccess("{\"successful\":false}",MediaType.APPLICATION_JSON));
