@@ -18,7 +18,6 @@ public class QuoteService {
     private final CatalogueService catalogue;private final QuoteRepository quotes;private final HotConfig config;private final Json json;
     public QuoteService(CatalogueService catalogue,QuoteRepository quotes,HotConfig config,Json json) {this.catalogue=catalogue;this.quotes=quotes;this.config=config;this.json=json;}
     public Quote create(AppSession s,QuoteInput in) {
-        if(config.mode.equals("live"))throw new ApiException(503,"LIVE_QUOTES_DISABLED","Live fee and product mappings require verification before quoting.");
         Product p=catalogue.product(s,in.productId());String target=in.target();Map<String,String> options=new HashMap<>(in.options()==null?Map.of():in.options());
         if(p.category().equals("airtime")||p.category().equals("bundle")) {
             if(!target.matches("07[1378][0-9]{7}"))throw ApiException.invalid("Enter a valid mobile number.");
@@ -37,7 +36,8 @@ public class QuoteService {
         if(options.containsKey("NotifyNumber")&&!options.get("NotifyNumber").matches("07[1378][0-9]{7}"))throw ApiException.invalid("Enter a valid notification mobile number.");
         if(!p.requiredOptions().containsAll(options.keySet()))throw ApiException.invalid("Unsupported product option.");
         Balance balance=catalogue.balances(s).stream().filter(b->b.id().equals(p.stockAccountId())&&b.currency().equals(p.currency())).findFirst().orElseThrow(()->ApiException.invalid("Required stock account is unavailable."));
-        BigDecimal fee=p.category().equals("zesa")?new BigDecimal("0.30"):BigDecimal.ZERO.setScale(2);BigDecimal total=amount.add(fee);
+        // HOT documents no fee; the demo keeps its sample ZESA fee.
+        BigDecimal fee=config.mode.equals("stub")&&p.category().equals("zesa")?new BigDecimal("0.30"):BigDecimal.ZERO.setScale(2);BigDecimal total=amount.add(fee);
         if(Contracts.money(balance.balance()).compareTo(total)<0)throw ApiException.invalid("Insufficient stock balance.");
         String id=UUID.randomUUID().toString();Instant expiry=Instant.now().plusSeconds(120);
         Quote dto=new Quote(id,expiry,p.category(),p.name(),List.of(Map.of("label","For","value",target)),amount.toPlainString(),fee.toPlainString(),total.toPlainString(),p.currency(),p.stockAccountId(),balance.name(),balance.balance(),target,true);

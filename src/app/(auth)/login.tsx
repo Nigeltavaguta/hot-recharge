@@ -7,15 +7,12 @@ import { Button } from '@/components/Button';
 import { Notice } from '@/components/Card';
 import { TextField } from '@/components/TextField';
 import { apiMode } from '@/config/api';
-import { useStore } from '@/state/createStore';
-import { sessionStore } from '@/state/sessionStore';
 import { space } from '@/theme/colors';
 import { fonts } from '@/theme/fonts';
 import { useLoginViewModel } from '@/viewmodels/useLoginViewModel';
 
 export default function LoginScreen() {
   const vm = useLoginViewModel();
-  const restoreError = useStore(sessionStore, (s) => s.restoreError);
 
   return (
     <AuthScaffold heroFraction={0.46} heroMin={300} heroMax={440}>
@@ -27,7 +24,6 @@ export default function LoginScreen() {
           </View>
 
           {vm.errors.form && <Notice tone="danger" text={vm.errors.form} />}
-          {restoreError && <Notice tone="warning" text={restoreError} />}
 
           <TextField
             filled
