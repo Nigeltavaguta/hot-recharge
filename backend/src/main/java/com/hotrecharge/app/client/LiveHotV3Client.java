@@ -130,15 +130,20 @@ public class LiveHotV3Client implements HotV3Client {
             if(!requiredOptions.isArray()) throw schema("expected_required_options_array","requiredOptions");
             List<String> options=new ArrayList<>();for(JsonNode o:requiredOptions) options.add(required(o,"name"));
             String category=net.equals("zesa")||name.contains("zesa")?"zesa":
-                type.contains("data")||type.contains("bundle")||info.contains("bundle")||options.contains("ProductCode")?"bundle":
+                type.contains("data")||type.contains("bundle")||info.contains("bundle")||options.contains("ProductCode")||name.contains("data")||name.contains("bundle")?"bundle":
                 type.contains("airtime")||info.contains("airtime")||info.isBlank()&&Set.of("econet","netone","telecel").contains(net)?"airtime":
                 "payment";
             String id=required(p,"productId");
             String currency=required(m,"Currency");
             String account=required(p,"accountTypeId");
             String min=text(m,"MinimumRecharge","");String max=text(m,"MaxRecharge","");String increment=text(m,"RechargeAmountIncrement","");
-            if(category.equals("airtime")&&(min.isBlank()||max.isBlank()||increment.isBlank()))
-                throw schema("airtime_limits_missing","metaData.MinimumRecharge/MaxRecharge/RechargeAmountIncrement");
+            if(category.equals("airtime")&&(min.isBlank()||max.isBlank()||increment.isBlank())) {
+                LOG.atWarn().addKeyValue("event","provider_product_omitted").addKeyValue("reason","airtime_limits_missing")
+                    .addKeyValue("productId",id).addKeyValue("category",category)
+                    .addKeyValue("minimumPresent",!min.isBlank()).addKeyValue("maximumPresent",!max.isBlank())
+                    .addKeyValue("incrementPresent",!increment.isBlank()).log("Omitting HOT airtime product without amount limits");
+                continue;
+            }
             out.add(new Product(id,category,Set.of("econet","netone","telecel").contains(net)?net:null,required(p,"name"),currency,account,min,max,increment,options,m.has("AccountQuery")));
         } return out;
     }
